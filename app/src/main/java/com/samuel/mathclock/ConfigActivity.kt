@@ -5,11 +5,13 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -19,10 +21,6 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
-/**
- * Pantalla de configuración del widget (se abre al añadirlo y al mantener pulsado -> Reconfigurar).
- * Si se abre desde el icono de la app, funciona como vista previa y guarda el estilo por defecto.
- */
 class ConfigActivity : Activity() {
 
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -50,7 +48,7 @@ class ConfigActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
 
         root.addView(TextView(this).apply {
-            text = "Reloj de Álgebra Lineal"
+            text = "Reloj Matemático"
             textSize = 22f
         })
 
@@ -61,47 +59,72 @@ class ConfigActivity : Activity() {
         }
         root.addView(preview)
 
-        // Opacidad creada primero: el selector de tema la modifica.
         opacity = seek(0, 100, st.faceOpacity) { st = st.copy(faceOpacity = it); refresh() }
 
-        root.addView(label("Estilo / Tema"))
-        val themes = ClockTheme.values()
+        root.addView(label("Estilo"))
         root.addView(Spinner(this).apply {
-            adapter = ArrayAdapter(this@ConfigActivity, android.R.layout.simple_spinner_dropdown_item, themes.map { it.label })
-            setSelection(themes.indexOf(st.theme))
+            adapter = ArrayAdapter(this@ConfigActivity, android.R.layout.simple_spinner_dropdown_item,
+                ClockTheme.values().map { it.label })
+            setSelection(st.theme.ordinal)
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    st = st.copy(theme = themes[pos], faceOpacity = themes[pos].defaultOpacity)
-                    opacity.progress = st.faceOpacity
-                    refresh()
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    val th = ClockTheme.values()[pos]
+                    if (th != st.theme) {
+                        st = st.copy(theme = th, faceOpacity = th.defaultOpacity)
+                        opacity.progress = st.faceOpacity
+                        refresh()
+                    }
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         })
 
-        root.addView(label("Forma del reloj"))
-        val shapes = ClockShape.values()
+        root.addView(label("Forma"))
         root.addView(Spinner(this).apply {
-            adapter = ArrayAdapter(this@ConfigActivity, android.R.layout.simple_spinner_dropdown_item, shapes.map { it.label })
-            setSelection(shapes.indexOf(st.shape))
+            adapter = ArrayAdapter(this@ConfigActivity, android.R.layout.simple_spinner_dropdown_item,
+                ClockShape.values().map { it.label })
+            setSelection(st.shape.ordinal)
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(p: AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    st = st.copy(shape = shapes[pos]); refresh()
+                override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                    val sh = ClockShape.values()[pos]
+                    if (sh != st.shape) { st = st.copy(shape = sh); refresh() }
                 }
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         })
+
+        root.addView(label("Tipos de matemáticas (puedes mezclar)"))
+        MathTopic.values().forEach { tp ->
+            root.addView(CheckBox(this).apply {
+                text = tp.label
+                isChecked = st.topics and (1 shl tp.ordinal) != 0
+                setOnCheckedChangeListener { btn, checked ->
+                    val bit = 1 shl tp.ordinal
+                    val nt = if (checked) st.topics or bit else st.topics and bit.inv()
+                    if (nt == 0) {
+                        Toast.makeText(this@ConfigActivity, "Deja al menos un tipo activo", Toast.LENGTH_SHORT).show()
+                        btn.isChecked = true
+                    } else {
+                        st = st.copy(topics = nt)
+                        refresh()
+                    }
+                }
+            })
+        }
 
         root.addView(label("Opacidad del fondo (0 = transparente)"))
         root.addView(opacity)
 
-        root.addView(label("Tamaño del texto (%)"))
+        root.addView(label("Tamaño del texto"))
         root.addView(seek(70, 140, st.textScale) { st = st.copy(textScale = it); refresh() })
 
-        root.addView(switch("Mostrar números en vez de expresiones", st.numbersMode) { st = st.copy(numbersMode = it); refresh() })
+        root.addView(switch("Mostrar números (1–12) en vez de expresiones", st.numbersMode) {
+            st = st.copy(numbersMode = it); refresh()
+        })
         root.addView(switch("Marcas de hora", st.ticks) { st = st.copy(ticks = it); refresh() })
         root.addView(switch("Hora digital en el centro", st.digital) { st = st.copy(digital = it); refresh() })
         root.addView(switch("Fecha en el centro", st.date) { st = st.copy(date = it); refresh() })
+        root.addView(switch("Agujas largas", st.longHands) { st = st.copy(longHands = it); refresh() })
 
         root.addView(TextView(this).apply {
             text = "Consejo: toca el widget para ver las respuestas durante 8 segundos."
@@ -133,8 +156,6 @@ class ConfigActivity : Activity() {
         }
         finish()
     }
-
-    // ---------- helpers de UI ----------
 
     private fun label(s: String) = TextView(this).apply {
         text = s
