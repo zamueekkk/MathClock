@@ -6,26 +6,26 @@ import android.graphics.Path
 import android.graphics.Typeface
 import kotlin.math.max
 
-/** Tipo de delimitador: [ ]  ( )  | |  ‖ ‖ */
-enum class Br { SQUARE, PAREN, BAR, DBAR }
+enum class Br { SQUARE, PAREN, BAR, DBAR, BRACE }
 
-/** Mini-lenguaje de expresiones matemáticas: texto, matrices y grupos con delimitadores. */
 sealed class Node {
     class T(
         val s: String,
         val bold: Boolean = false,
         val italic: Boolean = false,
         val scale: Float = 1f,
-        val dy: Float = 0f          // desplazamiento vertical (subíndice +, superíndice -)
+        val dy: Float = 0f
     ) : Node()
 
     class M(val rows: List<List<String>>, val br: Br = Br.SQUARE) : Node()
     class G(val inner: List<Node>, val br: Br = Br.PAREN) : Node()
+    class F(val num: List<Node>, val den: List<Node>) : Node()
+    class R(val inner: List<Node>) : Node()
+    class L(val top: String, val bottom: String) : Node()
 }
 
 class Box(val w: Float, val h: Float)
 
-/** Dibuja y mide expresiones (sin librerías externas de LaTeX). */
 class MathPainter(
     private val color: Int,
     private val base: Typeface,
@@ -46,8 +46,6 @@ class MathPainter(
         }
     }
 
-    // ---------- medir ----------
-
     fun measure(nodes: List<Node>, fs: Float): Box {
         var w = 0f
         var h = fs * 1.1f
@@ -59,7 +57,7 @@ class MathPainter(
         return Box(w, h)
     }
 
-    private fun gap(n: Node, fs: Float) = if (n is Node.T) 0f else fs * 0.24f
+    private fun gap(n: Node, fs: Float) = if (n is Node.T || n is Node.L) 0f else fs * 0.24f
 
     private fun styled(n: Node.T, fs: Float) {
         val style = when {
@@ -86,11 +84,26 @@ class MathPainter(
             val pad = fs * 0.34f
             Box(i.w + pad * 2, i.h)
         }
+        is Node.F -> {
+            val nu = measure(n.num, fs * 0.85f)
+            val de = measure(n.den, fs * 0.85f)
+            Box(max(nu.w, de.w) + fs * 0.2f, nu.h + de.h + fs * 0.35f)
+        }
+        is Node.R -> {
+            val i = measure(n.inner, fs * 0.9f)
+            Box(i.w + fs * 0.55f, i.h + fs * 0.15f)
+        }
+        is Node.L -> {
+            text.typeface = base
+            text.textSize = fs * 0.45f
+            val tw = max(text.measureText(n.top), text.measureText(n.bottom))
+            Box(tw + fs * 0.1f, fs * 1.35f)
+        }
     }
 
-    private data class MatMetrics(val w: Float, val h: Float, val pad: Float, val gap: Float, val ms: Float, val rowH: Float, val colW: List<Float>)
+    private data class MatM(val w: Float, val h: Float, val pad: Float, val gap: Float, val ms: Float, val rowH: Float, val colW: List<Float>)
 
-    private fun mm(n: Node.M, fs: Float): MatMetrics {
+    private fun mm(n: Node.M, fs: Float): MatM {
         val ms = fs * 0.78f
         text.typeface = base
         text.textSize = ms
@@ -102,10 +115,8 @@ class MathPainter(
         val rowH = ms * 1.35f
         val w = colW.sum() + gap * (colW.size - 1) + pad * 2
         val h = rowH * n.rows.size + ms * 0.2f
-        return MatMetrics(w, h, pad, gap, ms, rowH, colW)
+        return MatM(w, h, pad, gap, ms, rowH, colW)
     }
-
-    // ---------- dibujar ----------
 
     fun drawCentered(c: Canvas, nodes: List<Node>, cx: Float, cy: Float, fs: Float) {
         val box = measure(nodes, fs)
@@ -151,6 +162,34 @@ class MathPainter(
                 draw(c, n.inner, x + pad, cy, fs)
                 bracket(c, n.br, x, x + b.w, cy - b.h / 2, cy + b.h / 2, pad, fs)
             }
+            is Node.F -> {
+                val nu = measure(n.num, fs * 0.85f)
+                val de = measure(n.den, fs * 0.85f)
+                val mid = x + b.w / 2
+                draw(c, n.num, mid - nu.w / 2, cy - de.h / 2 - fs * 0.18f, fs * 0.85f)
+                line.strokeWidth = max(1.2f, fs * 0.05f)
+                c.drawLine(x + fs * 0.05f, cy, x + b.w - fs * 0.05f, cy, line)
+                draw(c, n.den, mid - de.w / 2, cy + nu.h / 2 + fs * 0.18f, fs * 0.85f)
+            }
+            is Node.R -> {
+                val i = measure(n.inner, fs * 0.9f)
+                val pad = fs * 0.12f
+                line.strokeWidth = max(1.3f, fs * 0.055f)
+                val left = x + fs * 0.15f
+                val top = cy - i.h / 2 - pad
+                val bot = cy + i.h / 2 + pad
+                c.drawLine(left, cy, left + fs * 0.18f, bot, line)
+                c.drawLine(left + fs * 0.18f, bot, left + fs * 0.35f, top, line)
+                c.drawLine(left + fs * 0.35f, top, x + b.w, top, line)
+                draw(c, n.inner, left + fs * 0.4f, cy, fs * 0.9f)
+            }
+            is Node.L -> {
+                text.typeface = base
+                text.textSize = fs * 0.45f
+                val fm = text.fontMetrics
+                c.drawText(n.top, x, cy - fs * 0.35f - (fm.ascent + fm.descent) / 2, text)
+                c.drawText(n.bottom, x, cy + fs * 0.35f - (fm.ascent + fm.descent) / 2, text)
+            }
         }
     }
 
@@ -190,6 +229,19 @@ class MathPainter(
                     c.drawLine(l + pad * f, tt, l + pad * f, bb, line)
                     c.drawLine(r - pad * f, tt, r - pad * f, bb, line)
                 }
+            }
+            Br.BRACE -> {
+                val x0 = l + pad * 0.5f
+                val mid = (tt + bb) / 2
+                val p = Path()
+                p.moveTo(x0 + pad * 0.3f, tt)
+                p.quadTo(x0 - pad * 0.2f, tt, x0 - pad * 0.2f, mid - pad * 0.3f)
+                p.lineTo(x0 - pad * 0.2f, mid - pad * 0.1f)
+                p.lineTo(x0 - pad * 0.45f, mid)
+                p.lineTo(x0 - pad * 0.2f, mid + pad * 0.1f)
+                p.lineTo(x0 - pad * 0.2f, mid + pad * 0.3f)
+                p.quadTo(x0 - pad * 0.2f, bb, x0 + pad * 0.3f, bb)
+                c.drawPath(p, line)
             }
         }
     }
