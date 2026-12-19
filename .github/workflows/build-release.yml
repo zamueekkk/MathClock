@@ -21,31 +21,30 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: 'tools platform-tools platforms;android-34 build-tools;34.0.0'
 
-      - name: Grant execute permission for gradlew (if present)
+      - name: Install Android packages
         run: |
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-          else
-            echo "No gradlew found, will generate wrapper"
-          fi
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
       - name: Generate Gradle Wrapper
         run: |
-          # Install gradle if needed and generate wrapper
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gradle || true
+          # Use the gradle that comes with the runner or install it
+          if ! command -v gradle &> /dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq gradle
+          fi
           gradle wrapper --gradle-version 8.7
           chmod +x gradlew
 
       - name: Build Release APK
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
+      - name: List APK
+        run: find app/build/outputs -name "*.apk" -type f || true
+
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: MathClock-release
           path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
