@@ -3,7 +3,6 @@ package com.samuel.mathclock
 import kotlin.math.abs
 import kotlin.random.Random
 
-/** Una expresion cuyo valor es el numero de la hora (1..12). */
 data class Puzzle(val nodes: List<Node>, val answer: Int)
 
 object Puzzles {
@@ -95,9 +94,6 @@ object Puzzles {
     private fun <T> pick(l: List<T>, r: Random): T = l[r.nextInt(l.size)]
     private fun sgn(x: Int) = if (x < 0) "−" else "+"
     private fun co(x: Int) = if (x == 1) "" else "$x"
-
-    // PLACEHOLDER - full generators will be pushed in next commit if needed
-    // Minimal LINEAR generators to keep compile working
 
     private fun det2(n: Int, r: Random): Puzzle {
         repeat(80) {
@@ -206,7 +202,6 @@ object Puzzles {
         return Puzzle(listOf(t(co(a)), t("i", bold = true), t(" · ("), t(co(b)), t("j", bold = true), t(" × "), t(co(c)), t("k", bold = true), t(")")), n)
     }
 
-    // BASIC
     private fun bArith(n: Int, r: Random): Puzzle {
         val a = r.nextInt(1, n + 8); val b = a - n
         return if (b >= 0) Puzzle(listOf(t("$a − $b")), n) else Puzzle(listOf(t("$a + ${-b}")), n)
@@ -242,7 +237,6 @@ object Puzzles {
         return Puzzle(listOf(t("$p% de $whole")), n)
     }
 
-    // ALGEBRA
     private fun linear(n: Int, r: Random): Puzzle {
         val a = r.nextInt(1, 5); val b = n * a
         return Puzzle(listOf(t("${a}x = $b  →  x")), n)
@@ -256,13 +250,16 @@ object Puzzles {
         return Puzzle(listOf(t("x+y=${n + y}, x−y=${n - y}  →  x")), n)
     }
     private fun aLog(n: Int, r: Random): Puzzle {
-        if (n in listOf(1, 2, 3)) return Puzzle(listOf(t("log", sub("${if (n==1) 10 else 2}"), t("${if (n==1) 10 else if (n==2) 4 else 8}"))), n)
+        if (n in listOf(1, 2, 3)) {
+            val base = if (n == 1) 10 else 2
+            val arg = if (n == 1) 10 else if (n == 2) 4 else 8
+            return Puzzle(listOf(t("log"), sub("$base"), t("($arg)")), n)
+        }
         return linear(n, r)
     }
     private fun aAbs(n: Int, r: Random): Puzzle =
         Puzzle(listOf(t("|${-n}|")), n)
 
-    // CALCULUS
     private fun derivative(n: Int, r: Random): Puzzle =
         Puzzle(listOf(t("d/dx [ ${n}x ]")), n)
     private fun integral(n: Int, r: Random): Puzzle =
@@ -275,14 +272,14 @@ object Puzzles {
         Puzzle(listOf(t("ln(e"), sup("$n"), t(")")), n)
     private fun sumConst(n: Int, r: Random): Puzzle {
         val k = r.nextInt(2, 5)
-        return Puzzle(listOf(t("∑", scale = 1.4f), Node.L("$k", "i=1"), t(" ${n / k + if (n % k == 0) 0 else 0}")) , n)
+        val term = if (n % k == 0) n / k else n
+        return Puzzle(listOf(t("∑", scale = 1.4f), Node.L("$k", "i=1"), t(" $term")), n)
     }
     private fun sumTri(n: Int, r: Random): Puzzle =
         Puzzle(listOf(t("∑", scale = 1.6f), Node.L("${TRI.getValue(n)}", "i=1"), t(" i")), n)
     private fun sumOdd(n: Int, r: Random): Puzzle =
         Puzzle(listOf(t("∑", scale = 1.6f), Node.L("${ODD.getValue(n)}", "i=1"), t(" (2i − 1)")), n)
 
-    // PHYSICS
     private fun pRatio(n: Int, r: Random): Puzzle {
         val tpl = pick(listOf(Triple("m", "s", "m/s"), Triple("km", "h", "km/h"), Triple("J", "s", "W")), r)
         val d = r.nextInt(2, 7)
@@ -309,7 +306,6 @@ object Puzzles {
         return Puzzle(listOf(frac("${n * V} g", "$V cm³"), t("  [g/cm³]", scale = 0.7f)), n)
     }
 
-    // TRIG
     private fun tIdentity(n: Int, r: Random): Puzzle =
         Puzzle(listOf(t(co(n) + "(sin"), sup("2"), t("x + cos"), sup("2"), t("x)")), n)
     private fun tValue(n: Int, r: Random): Puzzle {
@@ -340,7 +336,6 @@ object Puzzles {
         return Puzzle(listOf(t("180° − $a° − $b°")), n)
     }
 
-    // COMBI
     private fun binom(top: Int, bottom: Int, n: Int) =
         Puzzle(listOf(Node.M(listOf(listOf("$top"), listOf("$bottom")), Br.PAREN)), n)
     private fun cBinom(n: Int, r: Random): Puzzle {
