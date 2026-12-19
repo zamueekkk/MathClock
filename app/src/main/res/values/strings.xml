@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Reloj Matemático</string>
+    <string name="app_name">Reloj de Álgebra</string>
+    <string name="widget_desc">Reloj donde cada hora es una expresión matemática. Cambia cada día.</string>
 </resources>
