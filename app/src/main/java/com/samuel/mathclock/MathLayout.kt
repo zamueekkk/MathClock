@@ -77,7 +77,10 @@ class MathPainter(
             styled(n, fs)
             Box(text.measureText(n.s), fs * n.scale * 1.15f)
         }
-        is Node.M -> mm(n, fs)
+        is Node.M -> {
+            val m = mm(n, fs)
+            Box(m.w, m.h)
+        }
         is Node.G -> {
             val i = measure(n.inner, fs)
             val pad = fs * 0.34f
