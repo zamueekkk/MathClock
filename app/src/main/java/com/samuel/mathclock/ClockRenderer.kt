@@ -22,13 +22,11 @@ import kotlin.math.sqrt
 
 object ClockRenderer {
 
-    /** Dirección en pantalla (dx, dy) de la hora h (12 = arriba, sentido horario). */
     private fun dir(h: Int): Pair<Float, Float> {
         val a = Math.toRadians(h * 30.0)
         return Pair(sin(a).toFloat(), (-cos(a)).toFloat())
     }
 
-    /** Distancia del centro al borde de la forma en la dirección (dx, dy) unitaria. */
     private fun edge(dx: Float, dy: Float, H: Float, shape: ClockShape): Float = when (shape) {
         ClockShape.CIRCLE, ClockShape.NONE -> H
         ClockShape.ROUNDED_SQUARE -> {
@@ -80,7 +78,6 @@ object ClockRenderer {
         val now = Calendar.getInstance()
         val epochDay = LocalDate.now().toEpochDay()
 
-        // ---- fondo ----
         if (st.faceOpacity > 0 && shape != ClockShape.NONE) {
             val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.argb((st.faceOpacity * 255 / 100), Color.red(pal.face), Color.green(pal.face), Color.blue(pal.face))
@@ -88,7 +85,6 @@ object ClockRenderer {
             c.drawPath(shapePath(shape, cx, cy, H), facePaint)
         }
 
-        // ---- anillo ----
         if (shape != ClockShape.NONE) {
             val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.ring
@@ -99,7 +95,6 @@ object ClockRenderer {
             c.drawPath(shapePath(shape, cx, cy, H), ring)
         }
 
-        // ---- marcas ----
         if (st.ticks) {
             val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = pal.text
@@ -117,7 +112,6 @@ object ClockRenderer {
             }
         }
 
-        // ---- expresiones / números ----
         val painter = MathPainter(pal.text, pal.typeface, pal.shadow, pal.shadowR)
         val baseFs = H * 0.085f * (st.textScale / 100f)
         val hourNow = now.get(Calendar.HOUR).let { if (it == 0) 12 else it }
@@ -126,11 +120,10 @@ object ClockRenderer {
             val nodes = if (st.numbersMode) {
                 listOf(Node.T("$h", bold = true))
             } else {
-                Puzzles.forHour(h, epochDay).nodes
+                Puzzles.forHour(h, epochDay, st.topics).nodes
             }
             val accent = (h == hourNow)
             if (accent) {
-                // resaltar hora actual
                 val (dx, dy) = dir(h)
                 val outer = edge(dx, dy, H, shape)
                 val hl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -153,7 +146,6 @@ object ClockRenderer {
             painter.drawCentered(c, nodes, cx + dx * d, cy + dy * d, fs)
         }
 
-        // ---- hora digital y fecha ----
         val small = H * 0.085f
         val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pal.pill }
         val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -173,7 +165,6 @@ object ClockRenderer {
             pill(SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(now.time), cy - H * 0.27f)
         }
 
-        // ---- agujas ----
         val minute = now.get(Calendar.MINUTE)
         val hAng = (now.get(Calendar.HOUR) + minute / 60f) * 30f
         val mAng = minute * 6f
