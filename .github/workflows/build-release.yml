@@ -18,18 +18,27 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          # Do NOT request the obsolete "tools" package
-          packages: ''
-
-      - name: Install required Android packages
+      # Manual Android SDK setup to avoid the broken "tools" package request
+      - name: Setup Android SDK (manual)
         run: |
-          # Accept licenses
-          yes | sdkmanager --licenses > /dev/null || true
+          # Create SDK directory
+          mkdir -p $HOME/android-sdk/cmdline-tools
+          cd $HOME/android-sdk/cmdline-tools
 
-          # Install only what we need (modern packages)
+          # Download latest commandlinetools
+          curl -sL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdtools.zip
+          unzip -q cmdtools.zip
+          mv cmdline-tools latest
+
+          # Set environment
+          echo "ANDROID_HOME=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> $GITHUB_ENV
+          echo "$HOME/android-sdk/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$HOME/android-sdk/platform-tools" >> $GITHUB_PATH
+
+      - name: Install Android packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-34" \
@@ -40,7 +49,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Generate wrapper and build Release APK
+      - name: Generate wrapper + Build Release APK
         run: |
           gradle wrapper --gradle-version 8.7
           chmod +x gradlew
