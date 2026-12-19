@@ -1,71 +1,54 @@
 package com.samuel.mathclock
 
 import android.content.Context
-import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.max
 
-/**
- * Simple flow layout that wraps children horizontally.
- */
-class FlowLayout @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : ViewGroup(context, attrs, defStyleAttr) {
+/** Layout simple que reparte los hijos en filas y salta de línea cuando no caben. */
+class FlowLayout(ctx: Context, private val hGap: Int, private val vGap: Int) : ViewGroup(ctx) {
 
-    var horizontalSpacing = 8
-    var verticalSpacing = 8
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val widthSize = MeasureSpec.getSize(widthMeasureSpec)
-        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
-        var width = 0
-        var height = 0
-        var lineWidth = 0
-        var lineHeight = 0
-
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val maxW = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
+        var x = 0
+        var y = 0
+        var rowH = 0
         for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility == View.GONE) continue
-            measureChild(child, widthMeasureSpec, heightMeasureSpec)
-            val childWidth = child.measuredWidth
-            val childHeight = child.measuredHeight
-            if (lineWidth + childWidth > widthSize && lineWidth > 0) {
-                width = maxOf(width, lineWidth)
-                height += lineHeight + verticalSpacing
-                lineWidth = 0
-                lineHeight = 0
+            val v = getChildAt(i)
+            if (v.visibility == View.GONE) continue
+            v.measure(MeasureSpec.makeMeasureSpec(maxW, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+            val w = v.measuredWidth
+            val h = v.measuredHeight
+            if (x + w > maxW && x > 0) {
+                x = 0
+                y += rowH + vGap
+                rowH = 0
             }
-            lineWidth += childWidth + horizontalSpacing
-            lineHeight = maxOf(lineHeight, childHeight)
+            x += w + hGap
+            rowH = max(rowH, h)
         }
-        width = maxOf(width, lineWidth)
-        height += lineHeight
-        setMeasuredDimension(
-            if (widthMode == MeasureSpec.EXACTLY) widthSize else width,
-            height
-        )
+        val total = y + rowH + paddingTop + paddingBottom
+        setMeasuredDimension(MeasureSpec.getSize(widthSpec), total)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val maxW = r - l - paddingLeft - paddingRight
         var x = 0
         var y = 0
-        var lineHeight = 0
-        val width = r - l
+        var rowH = 0
         for (i in 0 until childCount) {
-            val child = getChildAt(i)
-            if (child.visibility == View.GONE) continue
-            val childWidth = child.measuredWidth
-            val childHeight = child.measuredHeight
-            if (x + childWidth > width && x > 0) {
+            val v = getChildAt(i)
+            if (v.visibility == View.GONE) continue
+            val w = v.measuredWidth
+            val h = v.measuredHeight
+            if (x + w > maxW && x > 0) {
                 x = 0
-                y += lineHeight + verticalSpacing
-                lineHeight = 0
+                y += rowH + vGap
+                rowH = 0
             }
-            child.layout(x, y, x + childWidth, y + childHeight)
-            x += childWidth + horizontalSpacing
-            lineHeight = maxOf(lineHeight, childHeight)
+            v.layout(paddingLeft + x, paddingTop + y, paddingLeft + x + w, paddingTop + y + h)
+            x += w + hGap
+            rowH = max(rowH, h)
         }
     }
 }

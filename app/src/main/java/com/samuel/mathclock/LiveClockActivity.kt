@@ -1,94 +1,71 @@
 package com.samuel.mathclock
 
+import android.app.Activity
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
-import androidx.appcompat.app.AppCompatActivity
-import java.util.Calendar
+import android.widget.Toast
+import kotlin.math.abs
 
 /**
- * Full-screen live clock with fluid second hand.
- * Swipe to change theme, double-tap to toggle numbers.
+ * Reloj en pantalla completa (modo escritorio): animado, con secundero.
+ * Desliza a los lados para cambiar de tema. Doble toque: expresiones / números.
  */
-class LiveClockActivity : AppCompatActivity() {
+class LiveClockActivity : Activity() {
 
-    private lateinit var clockView: ClockView
-    private val handler = Handler(Looper.getMainLooper())
-    private var showNumbers = true
-    private var themeIndex = 0
-    private val themes = ClockTheme.entries
-
-    private val tick = object : Runnable {
-        override fun run() {
-            val cal = Calendar.getInstance()
-            clockView.highlightHour = cal.get(Calendar.HOUR) % 12
-            if (clockView.highlightHour == 0) clockView.highlightHour = 12
-            clockView.invalidate()
-            handler.postDelayed(this, 16) // ~60fps
-        }
-    }
+    private lateinit var view: ClockView
+    private lateinit var st: ClockStyle
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        clockView = ClockView(this)
-        setContentView(clockView)
+        st = Prefs.load(this, 0)
+        view = ClockView(this, true).also { it.style = st }
+        setContentView(view)
+        hideSystemUi()
 
-        val prefs = getSharedPreferences("mathclock", MODE_PRIVATE)
-        themeIndex = prefs.getInt("live_theme", 0).coerceIn(0, themes.size - 1)
-        showNumbers = prefs.getBoolean("live_numbers", true)
-        applyStyle()
+        val gd = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
 
-        val detector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                showNumbers = !showNumbers
-                prefs.edit().putBoolean("live_numbers", showNumbers).apply()
-                applyStyle()
-                return true
-            }
-
-            override fun onFling(
-                e1: MotionEvent?,
-                e2: MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                if (kotlin.math.abs(velocityX) > kotlin.math.abs(velocityY)) {
-                    themeIndex = if (velocityX > 0) {
-                        (themeIndex - 1 + themes.size) % themes.size
-                    } else {
-                        (themeIndex + 1) % themes.size
-                    }
-                    prefs.edit().putInt("live_theme", themeIndex).apply()
-                    applyStyle()
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (abs(vx) > abs(vy) && abs(vx) > 600) {
+                    cycle(if (vx < 0) 1 else -1)
                     return true
                 }
                 return false
             }
+
+            override fun onDoubleTap(e: MotionEvent): Boolean {
+                st = st.copy(numbersMode = !st.numbersMode)
+                view.style = st
+                return true
+            }
         })
-
-        clockView.setOnTouchListener { _, event ->
-            detector.onTouchEvent(event)
-            true
-        }
+        view.setOnTouchListener { _, ev -> gd.onTouchEvent(ev) }
+        Toast.makeText(this, "Desliza para cambiar de tema · Doble toque: números", Toast.LENGTH_LONG).show()
     }
 
-    private fun applyStyle() {
-        clockView.style = ClockStyle(theme = themes[themeIndex])
-        clockView.showNumbers = showNumbers
-        clockView.invalidate()
+    private fun cycle(dir: Int) {
+        val all = ClockTheme.values()
+        val th = all[(st.theme.ordinal + dir + all.size) % all.size]
+        st = st.copy(theme = th, faceOpacity = if (th == ClockTheme.GHOST) 45 else th.defaultOpacity)
+        view.style = st
+        Toast.makeText(this, th.label, Toast.LENGTH_SHORT).show()
     }
 
-    override fun onResume() {
-        super.onResume()
-        handler.post(tick)
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
     }
 
-    override fun onPause() {
-        super.onPause()
-        handler.removeCallbacks(tick)
+    @Suppress("DEPRECATION")
+    private fun hideSystemUi() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
     }
 }
